@@ -9,35 +9,41 @@ const Order    = require('../models/Order');
 
 const accountsFile = path.join(__dirname, '..', 'data', 'accounts.json');
 const ordersFile   = path.join(__dirname, '..', 'data', 'orders.json');
+const productsFile = path.join(__dirname, '..', 'data', 'products.json');
 const accBackup    = accountsFile + '.bak';
 const ordBackup    = ordersFile   + '.bak';
+const prodBackup   = productsFile + '.bak';
 
 let app;
 
 beforeAll(() => {
   if (fs.existsSync(accountsFile)) fs.copyFileSync(accountsFile, accBackup);
   if (fs.existsSync(ordersFile))   fs.copyFileSync(ordersFile,   ordBackup);
+  if (fs.existsSync(productsFile)) fs.copyFileSync(productsFile, prodBackup);
   app = createApp();
 });
 
 afterAll(() => {
   if (fs.existsSync(accBackup)) { fs.copyFileSync(accBackup, accountsFile); fs.unlinkSync(accBackup); }
   if (fs.existsSync(ordBackup)) { fs.copyFileSync(ordBackup, ordersFile);   fs.unlinkSync(ordBackup); }
+  if (fs.existsSync(prodBackup)) { fs.copyFileSync(prodBackup, productsFile); fs.unlinkSync(prodBackup); }
 });
 
 beforeEach(() => {
   fs.writeFileSync(accountsFile, '[]');
   fs.writeFileSync(ordersFile, '[]');
+  if (fs.existsSync(prodBackup)) fs.copyFileSync(prodBackup, productsFile);
 });
 afterEach(() => {
   fs.writeFileSync(accountsFile, '[]');
   fs.writeFileSync(ordersFile, '[]');
+  if (fs.existsSync(prodBackup)) fs.copyFileSync(prodBackup, productsFile);
 });
 
 // ── Helper: login agent ───────────────────────────────────────
-async function loginAgent(email, password) {
+async function loginAgent(email, password, role = 'customer') {
   const agent = request.agent(app);
-  Account.add({ name: 'Test', email, password, address: '1 St' });
+  Account.add({ name: 'Test', email, password, address: '1 St', role });
   await agent.post('/login').send(`email=${email}&password=${password}`);
   return agent;
 }
@@ -105,6 +111,79 @@ describe('Cart routes', () => {
 });
 
 // ── Auth: Register ────────────────────────────────────────────
+describe('Staff product and order routes', () => {
+  test('blocks customers from product management routes', async () => {
+    const agent = await loginAgent('customer@x.com', 'pass');
+    const res = await agent.post('/staff/products').send({
+      id: 700,
+      name: 'Blocked Product',
+      price: 10,
+    });
+
+    expect(res.status).toBe(403);
+  });
+
+  test('lets staff create, update, and delete products', async () => {
+    const agent = await loginAgent('staff@x.com', 'pass', 'staff');
+
+    const createRes = await agent.post('/staff/products').send({
+      id: 701,
+      name: 'Staff Product',
+      price: 22.5,
+      category: 'Accessories',
+      type: 'Badge',
+    });
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.product.id).toBe(701);
+
+    const updateRes = await agent.put('/staff/products/701').send({ price: 25 });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.product.price).toBe(25);
+
+    const deleteRes = await agent.delete('/staff/products/701');
+    expect(deleteRes.status).toBe(200);
+    expect(deleteRes.body.deleted).toBe(true);
+  });
+
+  test('lets staff create an order for a customer', async () => {
+    const agent = await loginAgent('staff-order@x.com', 'pass', 'staff');
+    const customer = Account.add({
+      name: 'Buyer',
+      email: 'buyer@x.com',
+      password: 'pass',
+      address: 'Buyer St',
+      role: 'customer',
+    });
+
+    const res = await agent.post('/staff/orders').send({
+      customerId: customer.id,
+      items: [{ productId: 1, qty: 1 }],
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.order.userId).toBe(customer.id);
+    expect(res.body.order.createdByRole).toBe('staff');
+  });
+
+  test('blocks customers from creating staff orders for other customers', async () => {
+    const agent = await loginAgent('normal@x.com', 'pass');
+    const customer = Account.add({
+      name: 'Other Buyer',
+      email: 'other-buyer@x.com',
+      password: 'pass',
+      address: 'Other St',
+      role: 'customer',
+    });
+
+    const res = await agent.post('/staff/orders').send({
+      customerId: customer.id,
+      items: [{ productId: 1, qty: 1 }],
+    });
+
+    expect(res.status).toBe(403);
+  });
+});
+
 describe('Auth: Register', () => {
   test('GET /register returns 200', async () => {
     const res = await request(app).get('/register');
