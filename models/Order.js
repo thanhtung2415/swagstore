@@ -2,6 +2,8 @@
 
 const fs   = require('fs');
 const path = require('path');
+const Account = require('./Account');
+const Product = require('./Product');
 
 const dataFile = path.join(__dirname, '..', 'data', 'orders.json');
 
@@ -42,6 +44,51 @@ class Order {
     orders.push(enriched);
     writeOrders(orders);
     return enriched;
+  }
+
+  static createForCustomer({ actor, customer, items, name, address }) {
+    if (!Account.canCreateCustomerOrder(actor, customer)) {
+      throw new Error('Actor cannot create an order for this customer.');
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new Error('Order must contain at least one item.');
+    }
+
+    const lines = items.map(item => {
+      const product = Product.getById(item.productId);
+      const qty = Number(item.qty || item.quantity);
+
+      if (!product) throw new Error('Product not found.');
+      if (!Number.isInteger(qty) || qty <= 0) {
+        throw new Error('Order item quantity must be a positive integer.');
+      }
+
+      return {
+        product,
+        qty,
+        subtotal: +(product.price * qty).toFixed(2),
+      };
+    });
+
+    const subtotal = +lines.reduce((sum, line) => sum + line.subtotal, 0).toFixed(2);
+    const tax = +(subtotal * 0.08).toFixed(2);
+    const total = +(subtotal + tax).toFixed(2);
+
+    return Order.add({
+      id: 'ORD-' + Date.now(),
+      userId: customer.id,
+      email: customer.email,
+      items: lines,
+      subtotal,
+      tax,
+      total,
+      name: name || customer.name,
+      address: address || customer.address,
+      placedAt: new Date().toLocaleString('vi-VN'),
+      createdBy: actor.id,
+      createdByRole: Account.classify(actor),
+    });
   }
 
   static updateStatus(orderId, status) {

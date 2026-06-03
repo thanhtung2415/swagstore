@@ -3,6 +3,7 @@ const Product  = require('../models/Product');
 const Category = require('../models/Category');
 const Cart     = require('../models/Cart');
 const Order    = require('../models/Order');
+const Account  = require('../models/Account');
 
 function getCart(req) {
   return new Cart(req.session.cart || {});
@@ -116,6 +117,26 @@ exports.deleteProduct = (req, res) => {
     res.json({ deleted: true, product });
   } catch (err) {
     res.status(404).json({ error: err.message });
+  }
+};
+
+exports.createCustomerOrder = (req, res) => {
+  try {
+    const customer = Account.findById(req.body.customerId);
+    if (!customer) {
+      return res.status(404).json({ error: 'Customer account not found.' });
+    }
+
+    const order = Order.createForCustomer({
+      actor: req.session.user,
+      customer,
+      items: req.body.items,
+      name: req.body.name,
+      address: req.body.address,
+    });
+    res.status(201).json({ order });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 };
 

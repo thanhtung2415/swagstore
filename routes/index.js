@@ -16,6 +16,7 @@ router.get   ('/staff/products',     authCtrl.requireLogin, authCtrl.requireProd
 router.post  ('/staff/products',     authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.createProduct);
 router.put   ('/staff/products/:id', authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.updateProduct);
 router.delete('/staff/products/:id', authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.deleteProduct);
+router.post  ('/staff/orders',       authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.createCustomerOrder);
 
 // ── Checkout & Orders (login required) ───────────────────────
 router.get ('/checkout', authCtrl.requireLogin, shopCtrl.showCheckout);
