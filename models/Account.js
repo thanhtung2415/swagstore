@@ -5,6 +5,16 @@ const path   = require('path');
 const bcrypt = require('bcryptjs');
 
 const dataFile = path.join(__dirname, '..', 'data', 'accounts.json');
+const ROLES = Object.freeze({
+  ADMIN: 'admin',
+  STAFF: 'staff',
+  CUSTOMER: 'customer',
+});
+
+function normalizeRole(role) {
+  const normalized = String(role || ROLES.CUSTOMER).trim().toLowerCase();
+  return Object.values(ROLES).includes(normalized) ? normalized : ROLES.CUSTOMER;
+}
 
 function readAccounts() {
   try {
@@ -22,6 +32,45 @@ function writeAccounts(accounts) {
 }
 
 class Account {
+  static get ROLES() {
+    return ROLES;
+  }
+
+  static normalizeRole(role) {
+    return normalizeRole(role);
+  }
+
+  static classify(account) {
+    return normalizeRole(account && account.role);
+  }
+
+  static isAdmin(account) {
+    return Account.classify(account) === ROLES.ADMIN;
+  }
+
+  static isStaff(account) {
+    return Account.classify(account) === ROLES.STAFF;
+  }
+
+  static isCustomer(account) {
+    return Account.classify(account) === ROLES.CUSTOMER;
+  }
+
+  static canManageProducts(account) {
+    const role = Account.classify(account);
+    return role === ROLES.ADMIN || role === ROLES.STAFF;
+  }
+
+  static canCreateCustomerOrder(actor, customer) {
+    const actorRole = Account.classify(actor);
+    const customerRole = Account.classify(customer);
+
+    if (customerRole !== ROLES.CUSTOMER) return false;
+    if (actorRole === ROLES.ADMIN || actorRole === ROLES.STAFF) return true;
+
+    return actorRole === ROLES.CUSTOMER && String(actor.id) === String(customer.id);
+  }
+
   static getAll() {
     return readAccounts();
   }
@@ -53,7 +102,7 @@ class Account {
     return Account.verifyPassword(password, user.passwordHash) ? user : null;
   }
 
-  static add({ name, email, password, address }) {
+  static add({ name, email, password, address, role }) {
     const normalizedEmail = String(email).trim().toLowerCase();
     if (!name || !normalizedEmail || !password || !address) {
       throw new Error('All fields are required.');
@@ -69,7 +118,7 @@ class Account {
       email:        normalizedEmail,
       address:      String(address).trim(),
       passwordHash: Account.hashPassword(password),
-      role:         'customer',
+      role:         normalizeRole(role),
       createdAt:    new Date().toISOString(),
     };
     accounts.push(newAccount);
@@ -81,7 +130,11 @@ class Account {
     const accounts = Account.getAll();
     const idx = accounts.findIndex(a => String(a.id) === String(id));
     if (idx === -1) throw new Error('Account not found.');
-    accounts[idx] = { ...accounts[idx], ...fields, updatedAt: new Date().toISOString() };
+    const nextFields = { ...fields };
+    if (Object.prototype.hasOwnProperty.call(nextFields, 'role')) {
+      nextFields.role = normalizeRole(nextFields.role);
+    }
+    accounts[idx] = { ...accounts[idx], ...nextFields, updatedAt: new Date().toISOString() };
     writeAccounts(accounts);
     return accounts[idx];
   }
