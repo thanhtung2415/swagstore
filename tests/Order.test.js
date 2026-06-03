@@ -47,6 +47,67 @@ describe('Order.add()', () => {
   });
 });
 
+describe('Order.createForCustomer()', () => {
+  const staff = { id: 10, role: 'staff' };
+  const customer = {
+    id: 20,
+    role: 'customer',
+    email: 'buyer@example.com',
+    name: 'Buyer',
+    address: '10 Customer St',
+  };
+
+  test('lets staff create an order for a customer', () => {
+    const order = Order.createForCustomer({
+      actor: staff,
+      customer,
+      items: [{ productId: 1, quantity: 2 }],
+    });
+
+    expect(order.userId).toBe(customer.id);
+    expect(order.createdBy).toBe(staff.id);
+    expect(order.createdByRole).toBe('staff');
+    expect(order.items).toHaveLength(1);
+    expect(order.total).toBeGreaterThan(order.subtotal);
+  });
+
+  test('lets a customer create an order for themself', () => {
+    const order = Order.createForCustomer({
+      actor: customer,
+      customer,
+      items: [{ productId: 3, qty: 1 }],
+    });
+
+    expect(order.userId).toBe(customer.id);
+    expect(order.createdBy).toBe(customer.id);
+  });
+
+  test('rejects customer creating an order for another customer', () => {
+    expect(() => Order.createForCustomer({
+      actor: { id: 99, role: 'customer' },
+      customer,
+      items: [{ productId: 1, qty: 1 }],
+    })).toThrow('Actor cannot create an order');
+  });
+
+  test('rejects orders for non-customer accounts', () => {
+    expect(() => Order.createForCustomer({
+      actor: staff,
+      customer: { id: 30, role: 'admin', email: 'admin@example.com' },
+      items: [{ productId: 1, qty: 1 }],
+    })).toThrow('Actor cannot create an order');
+  });
+
+  test('rejects missing items and bad quantities', () => {
+    expect(() => Order.createForCustomer({ actor: staff, customer, items: [] })).toThrow('at least one item');
+    expect(() => Order.createForCustomer({
+      actor: staff,
+      customer,
+      items: [{ productId: 1, qty: 0 }],
+    })).toThrow('positive integer');
+  });
+});
+
 describe('Order.getById()', () => {
   test('returns matching order', () => {
     Order.add(makeOrder({ id: 'ORD-XYZ' }));
