@@ -89,6 +89,45 @@ describe('Account.add()', () => {
 });
 
 // ── authenticate ─────────────────────────────────────────────
+describe('Account roles and permissions', () => {
+  test('defaults new accounts to customer role', () => {
+    const acc = Account.add(SAMPLE);
+    expect(Account.classify(acc)).toBe(Account.ROLES.CUSTOMER);
+    expect(Account.isCustomer(acc)).toBe(true);
+  });
+
+  test('normalizes supported roles', () => {
+    const staff = Account.add({ ...SAMPLE, email: 'staff@example.com', role: 'STAFF' });
+    const admin = Account.add({ ...SAMPLE, email: 'admin@example.com', role: 'admin' });
+
+    expect(Account.classify(staff)).toBe(Account.ROLES.STAFF);
+    expect(Account.classify(admin)).toBe(Account.ROLES.ADMIN);
+  });
+
+  test('allows admin and staff to manage products', () => {
+    expect(Account.canManageProducts({ role: 'admin' })).toBe(true);
+    expect(Account.canManageProducts({ role: 'staff' })).toBe(true);
+    expect(Account.canManageProducts({ role: 'customer' })).toBe(false);
+  });
+
+  test('allows staff to create orders for customers only', () => {
+    const staff = { id: 1, role: 'staff' };
+    const customer = { id: 2, role: 'customer' };
+    const admin = { id: 3, role: 'admin' };
+
+    expect(Account.canCreateCustomerOrder(staff, customer)).toBe(true);
+    expect(Account.canCreateCustomerOrder(staff, admin)).toBe(false);
+  });
+
+  test('allows customers to create only their own orders', () => {
+    const customer = { id: 2, role: 'customer' };
+    const anotherCustomer = { id: 3, role: 'customer' };
+
+    expect(Account.canCreateCustomerOrder(customer, customer)).toBe(true);
+    expect(Account.canCreateCustomerOrder(customer, anotherCustomer)).toBe(false);
+  });
+});
+
 describe('Account.authenticate()', () => {
   beforeEach(() => Account.add(SAMPLE));
 
