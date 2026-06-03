@@ -88,6 +88,37 @@ exports.clearCart = (req, res) => {
   res.redirect('/cart');
 };
 
+exports.listManagedProducts = (_req, res) => {
+  res.json({ products: Product.getAll() });
+};
+
+exports.createProduct = (req, res) => {
+  try {
+    const product = Product.create(req.body);
+    res.status(201).json({ product });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+};
+
+exports.updateProduct = (req, res) => {
+  try {
+    const product = Product.update(req.params.id, req.body);
+    res.json({ product });
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
+exports.deleteProduct = (req, res) => {
+  try {
+    const product = Product.delete(req.params.id);
+    res.json({ deleted: true, product });
+  } catch (err) {
+    res.status(404).json({ error: err.message });
+  }
+};
+
 // GET /checkout
 exports.showCheckout = (req, res) => {
   const cart = getCart(req);

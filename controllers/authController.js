@@ -12,6 +12,11 @@ exports.requireLogin = (req, res, next) => {
   res.redirect('/login?error=1');
 };
 
+exports.requireProductManager = (req, res, next) => {
+  if (Account.canManageProducts(req.session.user)) return next();
+  res.status(403).json({ error: 'Only staff or admin accounts can manage products.' });
+};
+
 exports.showLogin = (req, res) => {
   const cart = getCart(req);
   res.render('login', {

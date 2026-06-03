@@ -12,6 +12,11 @@ router.post('/cart/update', shopCtrl.updateCart);
 router.post('/cart/remove', shopCtrl.removeFromCart);
 router.post('/cart/clear',  shopCtrl.clearCart);
 
+router.get   ('/staff/products',     authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.listManagedProducts);
+router.post  ('/staff/products',     authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.createProduct);
+router.put   ('/staff/products/:id', authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.updateProduct);
+router.delete('/staff/products/:id', authCtrl.requireLogin, authCtrl.requireProductManager, shopCtrl.deleteProduct);
+
 // ── Checkout & Orders (login required) ───────────────────────
 router.get ('/checkout', authCtrl.requireLogin, shopCtrl.showCheckout);
 router.post('/checkout', authCtrl.requireLogin, shopCtrl.placeOrder);
